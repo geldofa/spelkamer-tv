@@ -1,0 +1,138 @@
+<!doctype html>
+<!--
+  Het laadscherm op de Chromecast: de eigen Cast-app van Spelkamer, in plaats van DashCast.
+  Deze map staat op een openbaar https-adres dat bij Google is aangemeld (zie README, "Eigen laadscherm op de tv").
+  De tv opent deze pagina, krijgt van de computer het adres van de kamer en gaat daar dan zelf heen.
+  Bewust zonder bouwstap en in ouderwetse JavaScript: oude Chromecasts moeten het ook kunnen.
+-->
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Spelkamer</title>
+  <link rel="preload" href="lexend.woff2" as="font" type="font/woff2" crossorigin>
+  <style>
+    @font-face { font-family: "Lexend"; font-weight: 100 900; font-display: swap; src: url("lexend.woff2") format("woff2"); }
+    /* dezelfde inkten en maten als de tv-pagina (public/style.css), zodat de overgang niet opvalt */
+    :root { --blue: #2631d6; --blue-deep: #1b24a8; --ink: #0b0d52; --dim: #cdd1ff; --pink: #ff4f9b; --yellow: #ffe24a; --u: 1vw; }
+    html, body { height: 100%; margin: 0; overflow: hidden; background: var(--blue); }
+    body {
+      display: flex; align-items: center; justify-content: center; color: #fff;
+      font-family: "Lexend", "Segoe UI", system-ui, sans-serif;
+      background-image: radial-gradient(rgba(11, 13, 82, .2) 1.3px, transparent 1.8px); background-size: 13px 13px;
+    }
+    body::before, body::after { content: ""; position: fixed; border-radius: 50%; box-sizing: border-box; }
+    body::before { width: 62vmin; height: 62vmin; right: -16vmin; top: -20vmin; background: var(--blue-deep); }
+    body::after { width: 58vmin; height: 58vmin; left: -38vmin; bottom: -44vmin; border: 3vmin solid var(--pink); }
+
+    main { position: relative; z-index: 1; display: flex; align-items: center; }
+    .die { position: relative; width: calc(var(--u) * 17); height: calc(var(--u) * 17); margin-right: calc(var(--u) * 3.6); }
+    .die svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 94%; }
+    .die i { position: absolute; left: 8%; right: 8%; bottom: -5%; height: 11%; border-radius: 50%; background: var(--blue-deep); }
+    .pip { fill: var(--ink); opacity: 0; }
+    .pip.c { fill: var(--pink); }
+    .f1 .c, .f2 .a, .f2 .f, .f3 .a, .f3 .c, .f3 .f,
+    .f4 .a, .f4 .b, .f4 .e, .f4 .f, .f5 .a, .f5 .b, .f5 .c, .f5 .e, .f5 .f,
+    .f6 .a, .f6 .b, .f6 .d, .f6 .g, .f6 .e, .f6 .f { opacity: 1; }
+
+    h1 { margin: 0; font-size: calc(var(--u) * 10.4); font-weight: 800; line-height: .95; letter-spacing: -.035em; text-shadow: .05em .05em 0 var(--pink); }
+    /* vaste hoogte: een langere tekst schuift de titel niet op */
+    p { width: calc(var(--u) * 54); height: 2.7em; margin: calc(var(--u) * 1.8) 0 0 calc(var(--u) * .5); font-size: calc(var(--u) * 2.4); font-weight: 600; line-height: 1.35; color: var(--dim); transition: opacity .25s; }
+    p.away { opacity: 0; }
+
+    @media (prefers-reduced-motion: no-preference) {
+      /* het rondje begint en eindigt in de lucht: daar wisselen de ogen, dus het huis komt telkens met een ander getal neer */
+      .die svg { animation: hop 1.15s infinite; }
+      .die i { animation: shade 1.15s infinite; }
+      @keyframes hop {
+        0% { transform: translateY(-17%) rotate(5deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+        24% { transform: translateY(0) rotate(0); animation-timing-function: ease-out; }
+        32% { transform: scale(1.05, .93); animation-timing-function: ease-in-out; }
+        44%, 66% { transform: none; animation-timing-function: ease-in-out; }
+        75% { transform: scale(1.04, .95); animation-timing-function: cubic-bezier(.1, .5, .5, 1); }
+        100% { transform: translateY(-17%) rotate(-5deg); }
+      }
+      @keyframes shade { 0%, 100% { transform: scale(.72); } 24%, 75% { transform: scale(1); } }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="die f5" id="die" aria-hidden="true">
+      <i></i>
+      <svg viewBox="0 0 96 96">
+        <path d="M48 7 88 37a5 5 0 0 1 2 4v39a10 10 0 0 1-10 10H16A10 10 0 0 1 6 80V41a5 5 0 0 1 2-4Z" fill="#ffe24a" stroke="#0b0d52" stroke-width="6" stroke-linejoin="round"/>
+        <circle class="pip a" cx="30" cy="47" r="6.5"/><circle class="pip b" cx="66" cy="47" r="6.5"/>
+        <circle class="pip d" cx="30" cy="60" r="6.5"/><circle class="pip c" cx="48" cy="60" r="6.5"/><circle class="pip g" cx="66" cy="60" r="6.5"/>
+        <circle class="pip e" cx="30" cy="73" r="6.5"/><circle class="pip f" cx="66" cy="73" r="6.5"/>
+      </svg>
+    </div>
+    <div>
+      <h1>Spelkamer</h1>
+      <p id="status" role="status">De kamer gaat open…</p>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      var NS = 'urn:x-cast:nl.spelkamer.tv'; // zelfde naam in electron/chromecast.ts
+      var die = document.getElementById('die');
+      var status = document.getElementById('status');
+      var faces = [5, 2, 6, 3, 1, 4];
+      var n = 0;
+      var target = null;
+      var timer;
+
+      die.querySelector('svg').addEventListener('animationiteration', function () {
+        n = (n + 1) % faces.length;
+        die.className = 'die f' + faces[n];
+      });
+
+      function say(text) {
+        status.className = 'away';
+        setTimeout(function () { status.textContent = text; status.className = ''; }, 250);
+      }
+      function sayLater(ms, text) {
+        clearTimeout(timer);
+        timer = setTimeout(function () { say(text); }, ms);
+      }
+
+      // Alleen de tv-pagina van een Spelkamer in huis. Iedereen op het netwerk kan deze app een bericht sturen,
+      // en zo is hij niet te gebruiken om een willekeurige website op de tv te zetten.
+      function roomPage(raw) {
+        var u;
+        try { u = new URL(raw); } catch (e) { return null; }
+        var home = /^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+$/.test(u.hostname) || /\.local$/.test(u.hostname);
+        return u.protocol === 'http:' && home && u.pathname === '/tv' ? u.href : null;
+      }
+
+      function open(raw) {
+        var url = roomPage(raw);
+        if (!url || url === target) return; // de computer stuurt het adres een paar keer, voor als het eerste te vroeg kwam
+        target = url;
+        // Tot de tv-pagina er is blijft dit scherm staan. Duurt dat lang, dan komt de tv niet bij de computer.
+        sayLater(8000, 'De tv vindt de computer nog niet. Kijk naar de wifi en de firewall.');
+        location.href = url;
+      }
+
+      sayLater(20000, 'Geen kamer gekregen. Klik op de computer nog eens op Casten.');
+
+      // Dezelfde versie van Google's bibliotheek als DashCast: daarmee is bewezen dat de app open blijft
+      // als hij doorgaat naar een andere pagina. Pas laden als het scherm er al staat.
+      var sdk = document.createElement('script');
+      sdk.src = 'https://www.gstatic.com/cast/sdk/libs/receiver/2.0.0/cast_receiver.js';
+      sdk.onload = function () {
+        var manager = cast.receiver.CastReceiverManager.getInstance();
+        manager.getCastMessageBus(NS).onMessage = function (e) {
+          var m;
+          try { m = JSON.parse(e.data); } catch (err) { return; }
+          if (m && typeof m.url === 'string') open(m.url);
+        };
+        manager.start({ statusText: 'Spelkamer' });
+      };
+      document.body.appendChild(sdk);
+    })();
+  </script>
+</body>
+</html>
