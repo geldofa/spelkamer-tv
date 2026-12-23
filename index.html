@@ -38,7 +38,7 @@
 
     h1 { margin: 0; font-size: calc(var(--u) * 10.4); font-weight: 800; line-height: .95; letter-spacing: -.035em; text-shadow: .05em .05em 0 var(--pink); will-change: transform; } /* will-change: dan tekent de tv de letters net zo als op de volgende pagina */
     /* vaste hoogte: een langere tekst schuift de titel niet op */
-    p { width: calc(var(--u) * 54); height: 2.7em; margin: calc(var(--u) * 1.8) 0 0 calc(var(--u) * .5); font-size: calc(var(--u) * 2.4); font-weight: 600; line-height: 1.35; color: var(--dim); transition: opacity .25s; }
+    p { width: calc(var(--u) * 54); height: 2.7em; margin: calc(var(--u) * 1.8) 0 0 calc(var(--u) * .5); font-size: calc(var(--u) * 2.4); font-weight: 600; line-height: 1.35; color: var(--dim); transition: opacity .25s; will-change: opacity; }
     p.away { opacity: 0; }
 
     @media (prefers-reduced-motion: no-preference) {
@@ -54,6 +54,25 @@
         100% { transform: translateY(-17%) rotate(-5deg); }
       }
       @keyframes shade { 0%, 100% { transform: scale(.72); } 24%, 75% { transform: scale(1); } }
+      /* nog twee manieren om te springen: met een salto, en met een extra stuitje. Begin, landing en knieën blijven op hetzelfde moment. */
+      .die[data-dans="1"] svg { animation-name: salto; transform-origin: 50% 55%; }
+      .die[data-dans="2"] svg { animation-name: stuit; }
+      @keyframes salto {
+        0% { transform: translateY(-27%) rotate(180deg) scale(1); animation-timing-function: cubic-bezier(.4, .2, .9, .7); }
+        24% { transform: translateY(0) rotate(0deg) scale(1); animation-timing-function: ease-out; }
+        32% { transform: translateY(3%) rotate(0deg) scale(1.06, .92); animation-timing-function: ease-in-out; }
+        44%, 64% { transform: translateY(0) rotate(0deg) scale(1); animation-timing-function: ease-in-out; }
+        75% { transform: translateY(3%) rotate(0deg) scale(1.06, .92); animation-timing-function: cubic-bezier(.1, .3, .6, .8); }
+        100% { transform: translateY(-27%) rotate(-180deg) scale(1); }
+      }
+      @keyframes stuit {
+        0% { transform: translateY(-17%) rotate(-6deg) scale(1); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+        20% { transform: translateY(0) rotate(0deg) scale(1.04, .95); animation-timing-function: cubic-bezier(.1, .5, .5, 1); }
+        40% { transform: translateY(-9%) rotate(5deg) scale(1); animation-timing-function: cubic-bezier(.5, 0, .9, .6); }
+        60% { transform: translateY(0) rotate(0deg) scale(1); animation-timing-function: ease-in-out; }
+        75% { transform: translateY(0) rotate(0deg) scale(1.05, .93); animation-timing-function: cubic-bezier(.1, .5, .5, 1); }
+        100% { transform: translateY(-17%) rotate(6deg) scale(1); }
+      }
     }
   </style>
 </head>
@@ -70,7 +89,7 @@
     </div>
     <div>
       <h1>Spelkamer</h1>
-      <p id="status" role="status">De kamer gaat open…</p>
+      <p id="status" role="status"></p>
     </div>
   </main>
 
@@ -88,6 +107,20 @@
       var SHOW = 2300; // zo lang staat dit scherm er minstens: twee sprongen
       var shown = Date.now();
       var began = shown; // toen het huis begon te springen
+
+      // Steeds een andere sprong en een andere tekst, nooit twee keer dezelfde achter elkaar. Zelfde lijst in public/index.html.
+      var TEKSTEN = ['De kamer gaat open…', 'De kaarten worden geschud…', 'De stoelen worden aangeschoven…', 'De dobbelstenen warmen op…', 'De paarden krijgen nog wat water…', 'De roulette krijgt een slinger…', 'De potloden worden geslepen…', 'Telefoon bij de hand?', 'Wie neemt de chips mee?', 'Wie gaat er winnen?'];
+      function kies(naam, aantal) {
+        var vorige = -1, i;
+        try { vorige = Number(localStorage.getItem(naam) || -1); } catch (e) {}
+        do { i = Math.floor(Math.random() * aantal); } while (i === vorige);
+        try { localStorage.setItem(naam, String(i)); } catch (e) {}
+        return i;
+      }
+      var dans = kies('sk.dans', 3);
+      var tekst = kies('sk.tekst', TEKSTEN.length);
+      die.setAttribute('data-dans', dans);
+      status.textContent = TEKSTEN[tekst];
 
       var svg = die.querySelector('svg');
       svg.addEventListener('animationstart', function () { began = Date.now(); });
@@ -125,7 +158,7 @@
           // Tot de tv-pagina er is blijft dit scherm staan. Duurt dat lang, dan komt de tv niet bij de computer.
           sayLater(8000, 'De tv vindt de computer nog niet. Kijk naar de wifi en de firewall.');
           // De tv-pagina begint met ditzelfde beeld en springt in dezelfde maat verder (public/index.html).
-          location.href = url + '#hop=' + began;
+          location.href = url + '#hop=' + began + '.' + dans + '.' + tekst;
         }, Math.max(0, SHOW - (Date.now() - shown)));
       }
 
